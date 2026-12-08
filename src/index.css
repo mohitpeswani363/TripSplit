@@ -1,0 +1,135 @@
+@import 'tailwindcss';
+
+/*
+ * TripSplit — "Midnight Voyage" design tokens (Tailwind v4 CSS-first config).
+ * Each token becomes a utility: bg-void-950, text-ink-300, text-ember-500, font-display…
+ *
+ * Colour roles
+ *   void   — the night-sky backgrounds and surfaces
+ *   pulse  — electric blue: light, connection, the 3D universe
+ *   iris   — violet depth accent (use rarely)
+ *   ember  — travel accent: primary actions and meaningful highlights only
+ *   ink    — text
+ */
+@theme {
+  --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: 'Instrument Serif', ui-serif, Georgia, serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --color-void-950: #050817;
+  --color-void-900: #080d20;
+  --color-void-800: #101a36;
+  --color-void-700: #18244a;
+
+  --color-pulse-600: #315bff;
+  --color-pulse-400: #548bff;
+  --color-pulse-200: #82c4ff;
+
+  --color-iris-500: #7955f4;
+
+  --color-ember-500: #f5a641;
+  --color-ember-300: #ffc574;
+
+  --color-ink-50: #f8faff;
+  --color-ink-100: #e6ebf7;
+  --color-ink-200: #c8d0e4;
+  --color-ink-300: #a6b1cb;
+  --color-ink-400: #7d89a8;
+  --color-ink-500: #5b6789;
+
+  --shadow-panel: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 24px 60px -30px rgb(0 0 0 / 0.8);
+  --shadow-ember: 0 8px 30px -10px rgb(245 166 65 / 0.55);
+  --shadow-pulse: 0 0 40px -8px rgb(84 139 255 / 0.45);
+
+  --animate-fade-up: fade-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-breathe: breathe 6s ease-in-out infinite;
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(18px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 0.55;
+    }
+    50% {
+      opacity: 0.85;
+    }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-void-950 font-sans text-ink-50;
+  }
+
+  ::selection {
+    background: rgb(84 139 255 / 0.35);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ember-500);
+    outline-offset: 2px;
+  }
+
+  /* Money and figures line up in columns. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Scroll reveal (driven by <Reveal />). */
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.reveal[data-visible='true'] {
+  opacity: 1;
+  transform: none;
+}
+
+/* Payment flow lines in the settlement diagram: dashes drift towards the creditor. */
+.settle-flow {
+  animation: settle-flow 1.4s linear infinite;
+}
+@keyframes settle-flow {
+  to {
+    stroke-dashoffset: -10;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
