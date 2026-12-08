@@ -1,9 +1,9 @@
 import { ArrowDown, ArrowRight } from 'lucide-react'
 import type { CSSProperties } from 'react'
-import { Globe } from '@/components/three/Globe'
 import { ButtonLink } from '@/components/ui/Button'
 import { buttonClasses } from '@/components/ui/buttonStyles'
 import { useAuth } from '@/features/auth/hooks/useAuth'
+import { HeroGlobeExplorer } from '../explorer/HeroGlobeExplorer'
 
 const promises = ['Accurate to the paisa', 'Equal, exact or by shares', 'Fewest payments to settle']
 
@@ -16,13 +16,10 @@ export function HeroSection() {
 
   return (
     <section aria-labelledby="hero-heading" className="relative isolate flex min-h-[100svh] items-center overflow-hidden">
-      {/* 3D globe: full-bleed on desktop (shifted right), lower half on phones. */}
-      <Globe
-        variant="hero"
-        showCaption
-        className="absolute inset-x-0 bottom-0 -z-10 h-[60%] opacity-80 lg:inset-0 lg:h-auto lg:opacity-100"
+      {/* Interactive 3D Earth: full-bleed on desktop (shifted right), lower half on phones. Click to explore the map. */}
+      <HeroGlobeExplorer
+        className="absolute inset-x-0 bottom-0 -z-10 h-[60%] opacity-90 lg:inset-0 lg:h-auto lg:opacity-100"
         fallbackClassName="lg:translate-x-[20%]"
-        captionClassName="right-8 bottom-10 hidden lg:block xl:right-14"
       />
       {/* Legibility: darken behind the text and fade into the next section. */}
       <div

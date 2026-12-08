@@ -20,7 +20,7 @@ const steps: Step[] = [
   {
     icon: HandCoins,
     title: 'Settle up fairly',
-    description: 'See clear balances and settle with the fewest payments.',
+    description: 'See who owes whom and record repayments.',
   },
 ]
 

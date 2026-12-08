@@ -47,17 +47,25 @@ const NODES = DESTINATIONS.map((destination, index) => ({
 
 type GlobeFallbackProps = {
   className?: string
+  /** The 3D camera distance, so the poster's globe is the same size as the 3D Earth. */
+  cameraDistance?: number
 }
+
+/** Vertical field of view of the 3D camera (degrees), used to size the poster like the 3D scene. */
+const CAMERA_FOV = 40
 
 /**
  * Lightweight still image of the globe (pure SVG, no WebGL). Shown while the
  * 3D scene loads, when WebGL is unavailable, or if the 3D scene fails.
  */
-export function GlobeFallback({ className }: GlobeFallbackProps) {
+export function GlobeFallback({ className, cameraDistance = 5.2 }: GlobeFallbackProps) {
   const id = useId()
+  // Globe radius as a fraction of the visible height, matching the perspective camera.
+  const visibleHeight = 2 * Math.tan(((CAMERA_FOV / 2) * Math.PI) / 180) * cameraDistance
+  const half = (158 / (1.5 / visibleHeight)) / 2
   return (
     <svg
-      viewBox="-200 -200 400 400"
+      viewBox={`${-half} ${-half} ${half * 2} ${half * 2}`}
       preserveAspectRatio="xMidYMid meet"
       className={cn('h-full w-full', className)}
       aria-hidden="true"
@@ -68,10 +76,11 @@ export function GlobeFallback({ className }: GlobeFallbackProps) {
           <stop offset="45%" stopColor="#315BFF" stopOpacity="0.1" />
           <stop offset="100%" stopColor="#315BFF" stopOpacity="0" />
         </radialGradient>
-        <radialGradient id={`${id}-core`}>
-          <stop offset="0%" stopColor="#070C2A" />
-          <stop offset="80%" stopColor="#101A4A" />
-          <stop offset="100%" stopColor="#548BFF" stopOpacity="0.75" />
+        {/* Ocean sphere lit from the upper left, like the 3D Earth's fixed sun. */}
+        <radialGradient id={`${id}-ocean`} cx="38%" cy="34%" r="75%">
+          <stop offset="0%" stopColor="#1B3F94" />
+          <stop offset="55%" stopColor="#0C1F52" />
+          <stop offset="100%" stopColor="#050A1F" />
         </radialGradient>
       </defs>
 
@@ -80,7 +89,8 @@ export function GlobeFallback({ className }: GlobeFallbackProps) {
         <ellipse rx="216" ry="44" transform="rotate(-9)" stroke="#82C4FF" strokeOpacity="0.28" />
         <ellipse rx="255" ry="66" transform="rotate(14)" stroke="#7955F4" strokeOpacity="0.22" strokeDasharray="2 5" />
       </g>
-      <circle r="55" fill={`url(#${id}-core)`} />
+      <circle r="158" fill={`url(#${id}-ocean)`} />
+      <circle r="159" fill="none" stroke="#82C4FF" strokeOpacity="0.45" strokeWidth="2" />
       <g fill="#548BFF">
         {DOTS.map((dot, i) => (
           <circle key={i} cx={dot.x} cy={dot.y} r={dot.r} fillOpacity={dot.o} />

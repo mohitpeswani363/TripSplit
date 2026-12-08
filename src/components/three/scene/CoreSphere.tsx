@@ -9,10 +9,15 @@ const BREATH_PERIOD = 6
 
 type CoreSphereProps = {
   animate: boolean
+  /**
+   * Only the breathing halo, sized as a backlight behind the opaque Earth
+   * (the core sphere itself would be hidden inside the planet).
+   */
+  haloOnly?: boolean
 }
 
 /** The glowing heart of the globe: a fresnel-rimmed sphere plus a soft halo that "breathes". */
-export function CoreSphere({ animate }: CoreSphereProps) {
+export function CoreSphere({ animate, haloOnly = false }: CoreSphereProps) {
   const group = useRef<THREE.Group>(null)
   const halo = useRef<THREE.SpriteMaterial>(null)
   const core = useRef<THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>>(null)
@@ -36,15 +41,19 @@ export function CoreSphere({ animate }: CoreSphereProps) {
       group.current.rotation.y = time * 0.08
       group.current.scale.setScalar(0.6 + 0.4 * reveal)
     }
-    if (halo.current) halo.current.opacity = (0.3 + breath * 0.06) * reveal
+    if (halo.current) halo.current.opacity = (haloOnly ? 0.2 + breath * 0.04 : 0.3 + breath * 0.06) * reveal
   })
+
+  const haloSize = haloOnly ? 6.2 : 3.4
 
   return (
     <group ref={group}>
-      <mesh ref={core} material={material}>
-        <sphereGeometry args={[0.52, 48, 48]} />
-      </mesh>
-      <sprite scale={[3.4, 3.4, 1]}>
+      {!haloOnly && (
+        <mesh ref={core} material={material}>
+          <sphereGeometry args={[0.52, 48, 48]} />
+        </mesh>
+      )}
+      <sprite scale={[haloSize, haloSize, 1]}>
         <spriteMaterial
           ref={halo}
           map={glow}

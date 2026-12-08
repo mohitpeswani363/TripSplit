@@ -1,21 +1,40 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { DESTINATIONS, ROUTES } from '../destinations'
+import { AirplaneFleet, ROUTE_PLANE_SCALE } from '../airplane'
+import { DESTINATIONS, isRouteConnected, ROUTES } from '../destinations'
 import { COLORS, createProgressLineGeometry, getGlowTexture, latLonToVector3 } from '../geometry'
+import type { GlobeInteraction } from '../interaction'
 import { createFlowLineMaterial } from '../shaders'
 import { GLOBE_RADIUS, revealProgress, smoothstep, STATIC_TIME } from '../sphere'
 
 const OVERSHOOT = 1.3 // must match mix(1.3, …) in the flow-line shader
+/** Route emphasis: connected to the hovered destination, normal, or dimmed. */
+const EMPHASIS_CONNECTED = 1.9
+const EMPHASIS_DIMMED = 0.45
+const EMPHASIS_RATE = 5
+/** The soft engine glow sits just behind each plane, where its contrail (the route's light trail) starts. */
+const ENGINE_GLOW_OFFSET = 0.05
+/** Half the step, in route progress, used to measure a plane's direction of travel. */
+const HEADING_STEP = 0.002
+
+const position = new THREE.Vector3()
+const behind = new THREE.Vector3()
+const ahead = new THREE.Vector3()
+const heading = new THREE.Vector3()
 
 type OrbitalRoutesProps = {
   count: number
   animate: boolean
+  interaction: GlobeInteraction
 }
 
-/** Arcs lifted above the globe between destinations, each with a comet-like light travelling along it. */
-export function OrbitalRoutes({ count, animate }: OrbitalRoutesProps) {
-  const travellers = useRef<(THREE.Sprite | null)[]>([])
+/**
+ * Arcs lifted above the globe between destinations. A small plane flies each one: it takes
+ * off from the first city, rides the head of the arc's light trail (its contrail) and lands.
+ */
+export function OrbitalRoutes({ count, animate, interaction }: OrbitalRoutesProps) {
+  const engineGlows = useRef<(THREE.Sprite | null)[]>([])
   const glow = useMemo(() => getGlowTexture(), [])
 
   const routes = useMemo(
@@ -37,10 +56,11 @@ export function OrbitalRoutes({ count, animate }: OrbitalRoutesProps) {
         const color = route.highlight ? COLORS.ember : COLORS.pulse400
         const material = createFlowLineMaterial({ color, speed, offset, base: route.highlight ? 0.24 : 0.1 })
         const line = new THREE.Line(createProgressLineGeometry(curve, 96), material)
-        return { curve, line, material, speed, offset, color, delay: 0.5 + index * 0.12 }
+        return { route, curve, line, material, speed, offset, color, delay: 0.5 + index * 0.12 }
       }),
     [count],
   )
+  const fleet = useMemo(() => new AirplaneFleet(count), [count])
 
   useEffect(
     () => () => {
@@ -51,24 +71,49 @@ export function OrbitalRoutes({ count, animate }: OrbitalRoutesProps) {
     },
     [routes],
   )
+  useEffect(() => () => fleet.dispose(), [fleet])
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
     const time = animate ? clock.elapsedTime : STATIC_TIME
+    const emphasised = interaction.emphasised
     routes.forEach((route, index) => {
       const reveal = animate ? revealProgress(time, route.delay, 1.4) : 1
-      route.material.uniforms.uTime.value = time
-      route.material.uniforms.uReveal.value = reveal
+      const uniforms = route.material.uniforms
+      uniforms.uTime.value = time
+      uniforms.uReveal.value = reveal
 
-      const sprite = travellers.current[index]
-      if (!sprite) return
+      // Routes connected to the hovered destination glow; the rest step back.
+      const targetEmphasis =
+        emphasised < 0 ? 1 : isRouteConnected(route.route, emphasised) ? EMPHASIS_CONNECTED : EMPHASIS_DIMMED
+      uniforms.uEmphasis.value = animate
+        ? THREE.MathUtils.damp(uniforms.uEmphasis.value, targetEmphasis, EMPHASIS_RATE, Math.min(delta, 0.1))
+        : targetEmphasis
+      const emphasis: number = uniforms.uEmphasis.value
+
+      // Same head as the shader's trail, so the trail streams out behind the plane.
       const head = (((time * route.speed + route.offset) % 1) + 1) % 1 * OVERSHOOT
-      const visible = head <= 1 && reveal >= 1
-      sprite.visible = visible
-      if (!visible) return
-      sprite.position.copy(route.curve.getPointAt(head))
-      const material = sprite.material
-      material.opacity = smoothstep(0, 0.06, head) * smoothstep(1, 0.94, head) * 0.95
+      const flying = head <= 1 && reveal >= 1
+      // Grows in at take-off and shrinks away on landing.
+      const size = flying ? smoothstep(0, 0.06, head) * smoothstep(1, 0.94, head) : 0
+      const engineGlow = engineGlows.current[index]
+      if (engineGlow) engineGlow.visible = size > 0
+      if (size <= 0) {
+        fleet.hide(index)
+        return
+      }
+
+      route.curve.getPointAt(head, position)
+      route.curve.getPointAt(Math.max(0, head - HEADING_STEP), behind)
+      route.curve.getPointAt(Math.min(1, head + HEADING_STEP), ahead)
+      heading.subVectors(ahead, behind).normalize()
+      fleet.place(index, position, heading, ROUTE_PLANE_SCALE * size, THREE.MathUtils.clamp(emphasis, 0.5, 1.4))
+
+      if (engineGlow) {
+        engineGlow.position.copy(position).addScaledVector(heading, -ENGINE_GLOW_OFFSET * size)
+        engineGlow.material.opacity = size * 0.5 * Math.min(1, emphasis)
+      }
     })
+    fleet.commit()
   })
 
   return (
@@ -78,9 +123,9 @@ export function OrbitalRoutes({ count, animate }: OrbitalRoutesProps) {
           <primitive object={route.line} />
           <sprite
             ref={(sprite: THREE.Sprite | null) => {
-              travellers.current[index] = sprite
+              engineGlows.current[index] = sprite
             }}
-            scale={[0.17, 0.17, 1]}
+            scale={[0.1, 0.1, 1]}
             visible={false}
           >
             <spriteMaterial
@@ -94,6 +139,7 @@ export function OrbitalRoutes({ count, animate }: OrbitalRoutesProps) {
           </sprite>
         </group>
       ))}
+      <primitive object={fleet.mesh} />
     </group>
   )
 }

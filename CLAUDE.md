@@ -13,6 +13,7 @@ TripSplit is a premium travel-fintech web app for planning group trips, logging 
 | Icons      | Lucide React                                                             |
 | Charts     | Recharts                                                                 |
 | Maps       | React Leaflet + OpenStreetMap tiles                                      |
+| Validation | Zod (form schemas, e.g. `features/trips/lib/tripSchema.ts`)                |
 | Deployment | Vercel (`vercel.json` rewrites all routes to `index.html` for SPA routing) |
 
 ## Commands
@@ -37,11 +38,11 @@ Core features, built one milestone at a time:
 
 - [x] **M1: Project setup and app shell.** Tooling, design tokens, layout (sidebar + mobile drawer), dashboard shell with an empty trips state, and placeholder routes.
 - [x] **M2: Supabase + auth.** Typed client, migration `supabase/migrations/20261207000000_initial_schema.sql` (9 tables, RLS, triggers), email/password auth, protected routes. The migration is applied manually in the Supabase SQL Editor.
-- [ ] M3: Trips CRUD
-- [ ] M4: Expenses + splits
-- [ ] M5: Balances & settlements
-- [ ] M6: Insights charts and map
-- [ ] M7: Polish and Vercel deployment
+- [x] **M3. Trips and itineraries.** Local implementation covers create, edit, delete, invitations, membership management and revision-checked route planning.
+- [x] **M4. Expenses.** Atomic equal, exact and fixed-share splits use integer paise and historical membership periods.
+- [x] **M5. Balances and settlements.** Suggestions minimize payments for up to 14 outstanding balances and use deterministic matching above that size.
+- [x] **M6. Insights and map.** Trip ledgers show spending by category, day and person, plus expenses pinned to itinerary stops.
+- [ ] **M7. Production release.** Run the checks in README.md. Production release and hosted two-account verification are pending.
 
 ## Non-negotiable rules
 
@@ -57,7 +58,11 @@ Core features, built one milestone at a time:
 - Schema changes go in a NEW file in `supabase/migrations/` (never edit an applied migration), then update `src/types/database.ts` to match.
 - Every table has RLS. Helper functions live in the `private` schema (`is_trip_member`, `is_trip_admin`, `can_manage_expense`, `can_view_profile`). Never disable RLS to fix an error.
 - Users write only the columns granted to them. `created_by` is always set from `auth.uid()`; the client never sends it.
-- Creating a trip: insert WITHOUT `.select()` (the creator's admin membership is added by a trigger after the insert), then fetch it.
+- Creating a trip: the client generates the id (`crypto.randomUUID()`), inserts WITHOUT `.select()` (the creator's admin membership is added by a trigger after the insert), then fetches it by id. See `features/trips/api/tripsApi.ts`.
+- Invitations (migration 003, `20261209000000_trip_invitations.sql`): `trip_invites` (one code per trip, readable by admins only) plus RPCs `create_trip_invite` (admins; `p_reset` replaces the code), `get_trip_invite` (limited preview for a valid code) and `join_trip_with_code` (joins `auth.uid()` as member; idempotent). Never insert memberships for other users from the client. Leaving / removing / role changes are plain `trip_members` updates checked by the existing policies and guard trigger. Client code: `features/trips/api/invitesApi.ts`.
+- `trips.origin` and `trips.base_currency` come from migration 002. `base_currency` is `'INR'` only (money is paise) and is not updatable.
+- Route planner (migration 004, `20261210000000_route_planner.sql`): adds `'cab'` to `transport_mode`; `trip_stops` gains `address`, `arrival_time`, `departure_time` (optional; a time needs its date); `route_legs` gets unique `(trip_id, from_stop_id)` and `(trip_id, to_stop_id)` so there are no duplicate legs; a `trip_routes` revision row per trip (in the `supabase_realtime` publication); and RPC `save_trip_route(p_trip_id, p_expected_revision, p_stops)`. Any active member may edit. The RPC saves the whole route in ONE transaction (2–50 stops), keeps ids of retained stops, keeps a leg (and its mode) only when the same two stops stay consecutive, rebuilds the rest, and raises `TS409` if someone saved a newer revision first. Never write `trip_stops` / `route_legs` from the client directly. Client: `features/trips/api/routeApi.ts`, `hooks/useRoutePlanner.ts`, `lib/routePlan.ts` (pure, tested edits incl. `reconcileLegModes`), components in `components/route/`, page `/app/trips/:tripId/itinerary`.
+- Route map lines are straight connections between stops, and distances are labelled "as the crow flies". Never present them as road/rail routes or distances unless a routing API provides them. Place search uses OpenStreetMap Nominatim only on an explicit Search (max 1 request/second, attribution shown).
 - Expenses: an expense and its shares must be saved in ONE transaction (a Postgres function called via `rpc`). A deferred check rejects any expense whose shares don't add up to `amount_paise` exactly.
 - Memberships are never deleted: leaving or removal sets `left_at`. A trip always keeps at least one admin.
 - Auth state comes from `useAuth()` (`src/features/auth/hooks/useAuth.ts`). Login and signup are wrapped in `GuestRoute`; the app lives under `/app/*` and is wrapped in `ProtectedRoute`.
@@ -66,7 +71,8 @@ Core features, built one milestone at a time:
 
 - `/`: public landing page (`features/landing`). Signed-in visitors see "Open app" instead of "Log in".
 - `/login`, `/signup`: `GuestRoute`. After login, users go to the page they asked for, or `/app` (`lib/redirect.ts`).
-- `/app/*`: `ProtectedRoute` + `AppShell` (dashboard at `/app`, then `/app/trips`, `/app/expenses`, …).
+- `/app/*`: `ProtectedRoute` + `AppShell` (dashboard at `/app`, then `/app/trips`, `/app/trips/new`, `/app/trips/:tripId`, `/app/trips/:tripId/itinerary` (route planner), `/app/join`, `/app/expenses`, …).
+- `/join/:code`: invitation links (`ProtectedRoute` + `AppShell`).
 - Pages are lazy-loaded via `src/app/pages.ts`. App links must use `/app/...` paths.
 
 ## Architecture
@@ -86,7 +92,7 @@ src/
 │   ├── auth/
 │   ├── dashboard/
 │   ├── expenses/
-│   ├── landing/    # Public landing page; data/exampleTrip.ts is landing-only showcase data
+│   ├── landing/    # Public landing page; data/exampleTrip.ts is landing-only showcase data; explorer/ = lazy map explorer
 │   ├── map/
 │   ├── settlements/
 │   └── trips/
@@ -102,7 +108,8 @@ Conventions:
 
 - Import with the `@/` alias (`@/components/ui/Button`). Inside a feature, relative imports are fine.
 - Use named exports and one component per file, in PascalCase file names.
-- Features may import from shared folders, but not from other features' internals. Exception: any feature may use `features/auth` hooks (`useAuth`) and `lib/displayName`.
+- Features may import from shared folders, but not from other features' internals. Exception: any feature may use `features/auth` hooks (`useAuth`) and `lib/displayName`. A feature may expose a public API in its `index.ts` (e.g. `@/features/trips`), which other features may import.
+- Data loading in components uses `useAsyncData` (`src/hooks/useAsyncData.ts`) via feature hooks (e.g. `useMyTrips`).
 - Supabase calls go in `features/<feature>/api/`, never directly inside components.
 - New routes are added in `src/app/router.tsx`, and new sidebar items in `src/config/navigation.ts`.
 
@@ -130,7 +137,16 @@ Conventions:
 - Use `<Globe variant="hero" | "compact" />` from `components/three/Globe`; never import `GlobeCanvas` directly (it must stay lazy so three.js isn't in the main bundle).
 - Allowed only on hero-style panels: landing hero and final CTA, the dashboard welcome panel, and the auth brand panel. Never on forms, money tables or data screens.
 - Quality tiers live in `components/three/quality.ts` (fewer particles on mobile; a still frame under reduced motion). It pauses off-screen and falls back to an SVG poster without WebGL.
+- The globe is a textured Earth (NASA public-domain maps in `src/assets/earth/`, see `CREDITS.md`; 2k on desktop, 1k and no clouds on mobile) with a land-only particle shell. Destination coordinates in `components/three/destinations.ts` are real lat/lon and line up with the textures.
+- Aeroplanes: one procedural low-poly airliner (`components/three/airplane.ts`, white body + ember tail) drawn with an `InstancedMesh` (one draw call per group). Route planes fly each route arc in `scene/OrbitalRoutes.tsx`; cruising planes circle in `scene/FlightLanes.tsx`. Counts come from `quality.ts` (`routes`, `flightLanes`). No model files or extra packages.
 - All animation runs in `useFrame` through refs. Never call `setState` per frame.
+- Only the landing hero passes `onSelect` (click the Earth or a destination → camera dive → map explorer). Every other usage stays decorative and non-clickable.
+
+### Map explorer (landing only)
+
+- `features/landing/explorer/` holds the lazy React Leaflet explorer (`HeroGlobeExplorer` wires it to the hero globe; `MapExplorer` is the lazy chunk, so Leaflet is not in the main bundle).
+- Its destinations and routes are illustrative preview data, always shown with `<PreviewBadge />`, never presented as anyone's real trip, and never used inside `/app`.
+- Tiles are standard OpenStreetMap tiles darkened with a CSS filter; keep the "© OpenStreetMap contributors" attribution visible.
 
 ### Example data rule
 

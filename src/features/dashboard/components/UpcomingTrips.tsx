@@ -1,14 +1,25 @@
-import { ArrowRight, Plane, Plus } from 'lucide-react'
+import { ArrowRight, Plane, Plus, RotateCw } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { ButtonLink } from '@/components/ui/Button'
+import { Alert } from '@/components/ui/Alert'
+import { Button, ButtonLink } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
+import {
+  TripGrid,
+  TripGridSkeleton,
+  getTripPhase,
+  toTripErrorMessage,
+  todayIso,
+  useMyTrips,
+  type TripSummary,
+} from '@/features/trips'
 
-/**
- * Upcoming trips section. Trips are not stored anywhere yet, so this shows
- * the empty state. A later milestone will load real trips from Supabase.
- */
+const MAX_TRIPS = 3
+
+/** The signed-in user's ongoing and upcoming trips, loaded from Supabase (RLS: only trips they belong to). */
 export function UpcomingTrips() {
+  const trips = useMyTrips()
+
   return (
     <section aria-labelledby="upcoming-trips-heading">
       <div className="mb-5 flex items-end justify-between gap-4">
@@ -20,26 +31,65 @@ export function UpcomingTrips() {
         </div>
         <Link
           to="/app/trips"
-          className="hidden items-center gap-1.5 text-sm font-medium text-ink-300 transition-colors hover:text-ink-50 sm:inline-flex"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-300 transition-colors hover:text-ink-50"
         >
           View all
           <ArrowRight className="size-4" aria-hidden />
         </Link>
       </div>
 
-      <Card>
-        <EmptyState
-          icon={Plane}
-          title="No upcoming trips yet"
-          description="Create your first trip and invite your friends. Shared expenses, balances and settlements will all live here."
+      {trips.status === 'loading' && <TripGridSkeleton />}
+
+      {trips.status === 'error' && (
+        <Alert
+          tone="error"
+          title="We couldn’t load your trips"
           action={
-            <ButtonLink to="/app/trips/new" variant="primary">
-              <Plus className="size-4" aria-hidden />
-              Create your first trip
-            </ButtonLink>
+            <Button variant="secondary" size="sm" onClick={trips.reload}>
+              <RotateCw className="size-4" aria-hidden />
+              Try again
+            </Button>
           }
-        />
-      </Card>
+        >
+          {toTripErrorMessage(trips.error)}
+        </Alert>
+      )}
+
+      {trips.status === 'ready' && <UpcomingList trips={trips.data} />}
     </section>
+  )
+}
+
+function UpcomingList({ trips }: { trips: TripSummary[] }) {
+  const today = todayIso()
+  // Trips arrive soonest first, so ongoing trips come before upcoming ones.
+  const upcoming = trips
+    .filter((trip) => {
+      const phase = getTripPhase(trip, today)
+      return phase === 'ongoing' || phase === 'upcoming'
+    })
+    .slice(0, MAX_TRIPS)
+
+  if (upcoming.length > 0) return <TripGrid trips={upcoming} today={today} />
+
+  const hasTrips = trips.length > 0
+  return (
+    <Card>
+      <EmptyState
+        icon={Plane}
+        title={hasTrips ? 'Nothing coming up' : 'No upcoming trips yet'}
+        description={
+          hasTrips
+            ? 'You have no ongoing or upcoming trips. Your other trips are under Trips.'
+            : 'Create your first trip and invite your friends. Shared expenses, balances and settlements will all live here.'
+        }
+        action={
+          <ButtonLink to="/app/trips/new" variant="primary">
+            <Plus className="size-4" aria-hidden />
+            {hasTrips ? 'Plan another trip' : 'Create your first trip'}
+          </ButtonLink>
+        }
+      />
+    </Card>
   )
 }

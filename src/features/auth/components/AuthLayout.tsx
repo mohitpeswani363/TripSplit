@@ -62,7 +62,12 @@ function BrandPanel() {
       />
       <Globe
         variant="compact"
-        className="pointer-events-auto absolute top-[6%] -right-[22%] aspect-square w-[95%] [mask-image:radial-gradient(closest-side,black_78%,transparent)]"
+        className="pointer-events-auto absolute top-[6%] -right-[28%] aspect-square w-[95%] [mask-image:radial-gradient(closest-side,black_78%,transparent)]"
+      />
+      {/* Shades the Earth's left edge so the brand copy above it stays readable. */}
+      <div
+        className="pointer-events-none absolute inset-y-0 left-0 w-[72%] bg-gradient-to-r from-void-900 via-void-900/75 to-transparent"
+        aria-hidden
       />
 
       <Link to="/" className="relative self-start" aria-label="TripSplit home">

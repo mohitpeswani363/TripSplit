@@ -71,3 +71,9 @@ export async function fetchProfile(userId: string): Promise<Profile | null> {
   if (error) throw error
   return data
 }
+
+export async function updateDisplayName(userId: string, displayName: string) {
+  const { error } = await getSupabase().from('profiles').update({ display_name: displayName })
+    .eq('id', userId).select('id').single()
+  if (error) throw error
+}

@@ -1,13 +1,24 @@
-import { HandCoins, Map as MapIcon, Plane, PlaneTakeoff, ReceiptText, Settings } from 'lucide-react'
 import { Suspense, type ReactNode } from 'react'
 import { createBrowserRouter } from 'react-router-dom'
 import { FullScreenLoader } from '@/components/feedback/FullScreenLoader'
 import { AppShell } from '@/components/layout/AppShell'
 import { GuestRoute } from '@/features/auth/components/GuestRoute'
 import { ProtectedRoute } from '@/features/auth/components/ProtectedRoute'
-import { ComingSoonPage } from '@/pages/ComingSoonPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
-import { DashboardPage, LandingPage, LoginPage, SignupPage } from './pages'
+import {
+  DashboardPage,
+  JoinTripPage,
+  LandingPage,
+  LedgerTripsPage,
+  TripLedgerPage,
+  LoginPage,
+  NewTripPage,
+  RoutePlannerPage,
+  SettingsPage,
+  SignupPage,
+  TripDetailPage,
+  TripsPage,
+} from './pages'
 
 function fullPage(element: ReactNode) {
   return <Suspense fallback={<FullScreenLoader />}>{element}</Suspense>
@@ -18,7 +29,7 @@ function fullPage(element: ReactNode) {
  * - /               public landing page (anyone).
  * - /login, /signup only for signed-out visitors (GuestRoute).
  * - /app/*          requires a session (ProtectedRoute) and renders inside <AppShell />.
- * Routes using <ComingSoonPage /> are placeholders for features built in later milestones.
+ * - /join/:code     invitation links; also requires a session (signed-out visitors log in first).
  */
 export const router = createBrowserRouter([
   { path: '/', element: fullPage(<LandingPage />) },
@@ -34,6 +45,11 @@ export const router = createBrowserRouter([
     element: <ProtectedRoute />,
     children: [appRoutes()],
   },
+  {
+    path: '/join/:code',
+    element: <ProtectedRoute />,
+    children: [{ element: <AppShell />, children: [{ index: true, element: <JoinTripPage /> }] }],
+  },
   { path: '*', element: <NotFoundPage standalone /> },
 ])
 
@@ -42,66 +58,19 @@ function appRoutes() {
     element: <AppShell />,
     children: [
       { index: true, element: <DashboardPage /> },
-      {
-        path: 'trips',
-        element: (
-          <ComingSoonPage
-            icon={Plane}
-            title="Trips"
-            description="All your group trips in one place: upcoming, ongoing and past."
-          />
-        ),
-      },
-      {
-        path: 'trips/new',
-        element: (
-          <ComingSoonPage
-            icon={PlaneTakeoff}
-            title="Create a trip"
-            description="Name your trip, set dates and invite your travel companions."
-          />
-        ),
-      },
-      {
-        path: 'expenses',
-        element: (
-          <ComingSoonPage
-            icon={ReceiptText}
-            title="Expenses"
-            description="Log shared costs as you travel and choose exactly who they’re split between."
-          />
-        ),
-      },
-      {
-        path: 'settlements',
-        element: (
-          <ComingSoonPage
-            icon={HandCoins}
-            title="Settlements"
-            description="See who owes whom and settle up with the fewest possible payments."
-          />
-        ),
-      },
-      {
-        path: 'map',
-        element: (
-          <ComingSoonPage
-            icon={MapIcon}
-            title="Trip map"
-            description="See where your money went: every expense pinned on an interactive map."
-          />
-        ),
-      },
-      {
-        path: 'settings',
-        element: (
-          <ComingSoonPage
-            icon={Settings}
-            title="Settings"
-            description="Manage your profile, default currency and notification preferences."
-          />
-        ),
-      },
+      { path: 'trips', element: <TripsPage /> },
+      { path: 'trips/new', element: <NewTripPage /> },
+      { path: 'join', element: <JoinTripPage /> },
+      { path: 'trips/:tripId', element: <TripDetailPage /> },
+      { path: 'trips/:tripId/itinerary', element: <RoutePlannerPage /> },
+      { path: 'trips/:tripId/expenses', element: <TripLedgerPage section="expenses" /> },
+      { path: 'trips/:tripId/settlements', element: <TripLedgerPage section="settlements" /> },
+      { path: 'trips/:tripId/insights', element: <TripLedgerPage section="insights" /> },
+      { path: 'expenses', element: <LedgerTripsPage section="expenses" /> },
+      { path: 'settlements', element: <LedgerTripsPage section="settlements" /> },
+      { path: 'map', element: <LedgerTripsPage section="map" /> },
+      { path: 'trips/:tripId/map', element: <TripLedgerPage section="map" /> },
+      { path: 'settings', element: <SettingsPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   }

@@ -21,3 +21,17 @@ export function formatPaise(paise: number): string {
   const formatter = paise % 100 === 0 ? wholeRupees : withPaise
   return formatter.format(paise / 100)
 }
+
+/**
+ * Adds integer paise amounts exactly. Throws instead of returning a wrong total
+ * if any amount is not an integer or the total leaves the safe-integer range.
+ */
+export function sumPaise(amounts: readonly number[]): number {
+  let total = 0
+  for (const amount of amounts) {
+    if (!Number.isSafeInteger(amount)) throw new RangeError('sumPaise expects integer amounts of paise.')
+    total += amount
+    if (!Number.isSafeInteger(total)) throw new RangeError('The total is too large to add up exactly.')
+  }
+  return total
+}
